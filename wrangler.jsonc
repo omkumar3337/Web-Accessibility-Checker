@@ -37,14 +37,14 @@
       "storage": "sqlite"
     }
   },
-  // KV now holds only the 1-hour scan-result cache. No "id" on purpose:
-  // `wrangler dev` uses local storage, and `wrangler deploy` provisions the
-  // namespace automatically (Wrangler >= 4.45). If automatic provisioning is
-  // unavailable, run `npx wrangler kv namespace create SCAN_KV` and paste the
-  // returned id here.
+  // KV now holds only the 1-hour scan-result cache. This namespace was provisioned
+  // automatically by the first deploy to the account; the id is public and safe to
+  // commit. To use a different namespace, replace the id (create one with
+  // `wrangler kv namespace create SCAN_KV`, or delete the id to let Wrangler provision it).
   "kv_namespaces": [
     {
-      "binding": "SCAN_KV"
+      "binding": "SCAN_KV",
+      "id": "13f662931c1443c49adbc3c52f422ee8"
     }
   ],
   "observability": {

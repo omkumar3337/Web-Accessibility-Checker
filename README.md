@@ -28,9 +28,10 @@ Built for small web design agencies. Free to run on Cloudflare's Workers Free pl
 - [x] **Step 2b — Hardening checks.** Limits moved from KV to a Durable Object, KV writes counted, URL-guard coverage tested against live pages, and a live deployment measured (temporary unclaimed Cloudflare preview account — see "Deployment status").
 - [x] **Step 3 — Results UI.** Report view grouped Critical → Serious → Moderate → Minor, with severity counts, failing elements, plain-English what/who/fix, example code and rule links; zero-issue, cached and error states; keyboard and mobile tested.
 - [x] **Step 4 — Printable report.** "Save as PDF" calls the browser print dialog; a print stylesheet hides the page chrome and shows a clean report with the disclaimer and rule URLs.
-- [x] **Step 5 — Deploy + docs.** Verified locally and on a live (temporary preview) `workers.dev` deployment; see "Deployment status". That preview expired unclaimed at 10:53:52 UTC, so the app is not live at that URL now.
-- [x] **GitHub hosting.** Source pushed to [omkumar3337/Web-Accessibility-Checker](https://github.com/omkumar3337/Web-Accessibility-Checker) (`main`); the GitHub Actions workflow installs, type-checks and builds successfully.
-- [ ] **Cloudflare deploy + CI secrets.** The app has no live URL yet. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` under repo **Settings → Secrets and variables → Actions**; until then the workflow skips the deploy with a notice. See "Deployment status".
+- [x] **Step 5 — Deploy + docs.** Verified locally, on two temporary preview `workers.dev` deployments (both expired unclaimed), and on the live deployment in the project's own Cloudflare account; see "Deployment status".
+- [x] **GitHub hosting.** Source pushed to [omkumar3337/Web-Accessibility-Checker](https://github.com/omkumar3337/Web-Accessibility-Checker) (`main`); the GitHub Actions workflow runs `npm ci` and `npm run build` on every push.
+- [x] **Cloudflare live deploy.** Live at <https://website-accessibility-checker.website-accessibility-checker.workers.dev> since 2026-12-18 11:59:09 UTC (version `7a383d39-8d00-433b-95fe-dbe2cb99ef88`); production `SCAN_KV` id is pinned in `wrangler.jsonc`.
+- [ ] **CI auto-deploy secrets.** Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` under repo **Settings → Secrets and variables → Actions**, then re-run the workflow. Until then the workflow stays green and skips the deploy with a notice.
 
 ## Run locally
 
@@ -400,8 +401,8 @@ Known limits (honest caveats):
 
 Recorded on 2026-12-18 (UTC). Local numbers come from `wrangler dev` on this Windows
 machine (headless Chrome started locally by Miniflare) and are wall-clock timings, not
-production CPU measurements. Live numbers come from `wrangler tail --format json` for the
-temporary `workers.dev` deployments.
+production CPU measurements. Live numbers come from `wrangler tail --format json` and
+HTTP/browser checks on the temporary preview deployments and the production deployment.
 
 ### Local verification (fresh state)
 
@@ -427,8 +428,9 @@ and the live logs never showed this.
 
 These checks ran against the earlier temporary preview deployment
 (`website-accessibility-checker.mousy-piper.workers.dev`), which expired unclaimed at
-09:51:54 UTC. The final build was verified again on the current deployment - see "Final
-build live verification" below.
+09:51:54 UTC. The final build was verified again on the second temporary preview deployment
+- see "Final build live verification" below; the production deployment is verified under
+"Production deployment verification".
 
 | Request | Result | Worker wall / CPU (tail) | App log |
 | --- | --- | --- | --- |
@@ -467,9 +469,9 @@ returning visitor's scan is 3.
 # (window.open produced no navigation; ws:// is blocked by CDP and is not a Fetch-intercepted request)
 ```
 
-### Final build live verification (current deployment, 09:54–09:56 UTC)
+### Final build live verification (second temporary preview, 09:54–09:56 UTC)
 
-Version `4647e732-9800-411e-9667-9aac43cde8a5` was deployed at 09:53:18 UTC on the current
+Version `4647e732-9800-411e-9667-9aac43cde8a5` was deployed at 09:53:18 UTC on the second
 temporary preview account (fresh KV namespace and Durable Object). `wrangler tail --format
 json` recorded the following while the checks ran. Cloudflare's edge challenge on the
 temporary hostname interrupted one request (`http://localtest.me/` returned the "Just a
@@ -503,13 +505,39 @@ Blocked-request log lines from this run (verbatim):
 {"event":"request_blocked","host":"169.254.169.254","resourceType":"document","navigation":true}
 ```
 
+### Production deployment verification (own Cloudflare account, 12:03–12:05 UTC)
+
+Live URL: <https://website-accessibility-checker.website-accessibility-checker.workers.dev>
+(version `7a383d39-8d00-433b-95fe-dbe2cb99ef88`, deployed 11:59:09 UTC). HTTP answered
+immediately at 11:59; HTTPS returned a TLS handshake failure until about 12:03 while the new
+`workers.dev` subdomain's certificate propagated, then answered 200. The `wrangler tail`
+stream was connected only for the last two requests, so wall/CPU figures are shown only
+where captured.
+
+| Check | Result |
+| --- | --- |
+| `GET /api/health` | 200 `{"ok":true,"service":"accesscheck",...}`; 1.28 s client time (3.4 s on a later call) |
+| `GET /` and assets | 200; 742 B HTML references `/assets/index-Bhpk7qie.js` (243,631 B, 200) and `/assets/index-tp7o7OZE.css` (200) |
+| Bad JSON / not a URL / `http://127.0.0.1/` / `http://localtest.me/` / `https://does-not-exist-xyz.invalid/` | 400 `invalid_url` / 400 `invalid_url` / 400 `blocked_url` / 400 `blocked_url` (DoH check) / 400 `invalid_url`; 1.1–1.5 s client time each |
+| W3C bad demo, first scan (fresh KV and DO) | 200 `x-scan-cache: MISS` in 5.76 s client time; `durationMs 2324`; 8 issues (2 critical, 4 serious, 2 moderate, 0 minor; 34 / 12 / 23 / 0 failing elements); `axeVersion 4.14.1`; `truncated true`; `scannedAt 12:03:59.064Z` |
+| Same W3C URL again | 200 `x-scan-cache: HIT` in 1.26 s client time; `cached=true`; same `scannedAt`; no browser launched |
+| Guard page 2 (public page redirecting to private hosts) | 200 MISS in 4.89 s client time; `durationMs 2899`; 0 issues; title `Guard redirect test v2` |
+| SSRF redirect to `169.254.169.254`, first attempt during cooldown | 429 `busy` in 1.59 s; `retryAfterSeconds 13`; tail wall 56 ms / CPU 2 ms; log `scan_denied reason=busy doRowsRead=1 doRowsWritten=0` |
+| Same SSRF request after waiting 14 s | 400 `blocked_url` ("That page tried to reach a private, local or internal address, so the scan was stopped.") in 3.12 s; tail wall 1,126 ms / CPU 33 ms; log `request_blocked host=169.254.169.254 resourceType=document navigation=true`; `scan_failed_after_launch browserMs=1030 ... doRowsRead=2 doRowsWritten=3`; no KV write |
+| Live UI in Chrome (`agent-browser` 0.45.0) | Opened the production URL, filled the W3C bad demo URL, clicked **Scan page**; report heading `8 accessibility problems found`, 8 issue cards, `document.activeElement.id == "report-heading"`, cached-result note shown; no Cloudflare human-verification challenge |
+
+The production deployment answered on HTTPS after the new subdomain's certificate
+propagated; `wrangler tail` also showed Durable Object `beginScan`/`finishScan` calls at
+11–18 ms wall and 0 ms CPU. These checks confirm the same scan, cache and guard behavior on
+the real account as in the local and preview runs.
+
 ### Results UI and PDF verification (local, final build)
 
 The frontend was driven in Chrome with `agent-browser` 0.45.0 against the local
-`wrangler dev` server serving the final build. (A browser run against the temporary
-`workers.dev` hostname met Cloudflare's interactive "Verify you are human" page in front of
-the Worker, so the live side was verified with `curl.exe` instead; the assets are identical
-to the local build.)
+`wrangler dev` server serving the final build. (The temporary preview hostname had met
+Cloudflare's interactive "Verify you are human" page, so its live side was checked with
+`curl.exe`; the production deployment later passed a live browser check - see "Production
+deployment verification" above.)
 
 | Check | Result |
 | --- | --- |
@@ -530,13 +558,15 @@ to the local build.)
 The six live browser sessions on the earlier preview deployment used **14.0 s of
 `browserMs` in total**: 2.66 s (W3C bad), 1.29 s (failed guard-page check before the last
 DoH fix), 4.21 s (W3C accessible), 2.70 s (guard page 2), 0.58 s (blocked SSRF redirect)
-and 2.57 s (guard page 1). The final-build verification added three sessions on the current
-deployment: 4.02 s (W3C bad), 4.33 s (guard page 2) and 1.52 s (blocked redirect) - 9.9 s,
-for **23.9 s across all nine live sessions**. The six successful uncached page scans averaged
+and 2.57 s (guard page 1). The final-build verification added three sessions on the second
+temporary preview deployment: 4.02 s (W3C bad), 4.33 s (guard page 2) and 1.52 s (blocked
+redirect) - 9.9 s, for **23.9 s across all nine live sessions** on temporary previews. The six successful uncached page scans averaged
 **3.4 s** (2.6–4.3 s). At that rate the 9-minute soft budget (540 s) allows roughly 130–200
 new scans per day before stopping short of Cloudflare's 10-minute hard cap; heavier pages
-reduce this. Cloudflare's actual browser-time usage for the account should be checked in
-the dashboard after claiming it.
+reduce this. On the production deployment (own account), uncached scans had report
+`durationMs` 2,324 ms (W3C bad) and 2,899 ms (guard page 2); the blocked SSRF redirect used
+`browserMs` 1,030 ms. Browser-time usage for the account should be checked in Cloudflare's
+dashboard.
 
 ### CPU time observed (important caveat)
 
@@ -566,16 +596,29 @@ On the final build (version `4647e732-9800-411e-9667-9aac43cde8a5`, fresh deploy
 | DNS check then abort before launch | 539–688 ms | 4–8 ms | ok |
 | Durable Object `beginScan` / `finishScan` / `abortScan` calls | 4–15 ms | 0–1 ms | ok |
 
+On the production deployment (own Cloudflare account, version
+`7a383d39-8d00-433b-95fe-dbe2cb99ef88`):
+
+| Invocation type | Worker wall time | CPU time | Outcome |
+| --- | --- | --- | --- |
+| SSRF redirect, failed after launch | 1,126 ms | 33 ms | ok |
+| Busy refusal | 56 ms | 2 ms | ok |
+| Durable Object `beginScan` / `finishScan` calls | 11–18 ms | 0 ms | ok |
+
+The production uncached W3C bad-demo scan completed successfully (`durationMs 2324`) but
+its `wrangler tail` event was not captured because the tail stream connected after it.
+
 Cloudflare's [Workers limits documentation](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)
 (checked 2026-12-18) lists **10 ms of CPU time per HTTP request on Workers Free**. It also
 says each isolate has "some built-in flexibility to allow for cases where your Worker
 infrequently runs over the configured limit", and that a Worker which hits the limit
-consistently is terminated (Error 1102, `exceededCpu`). Every live call above returned
-`outcome: ok`, and cache hits, refusals and validation are comfortably under 10 ms - but
-uncached scans used **41–253 ms** (76–111 ms on the final build), 4–25x the documented
-Free limit. The temporary preview account's plan could not be confirmed from its API
-token, so it is **not yet proven** that a claimed Workers Free account will tolerate these
-scans consistently. Uncached scans are rare (at most 3 per 10 minutes per visitor, with a
+consistently is terminated (Error 1102, `exceededCpu`). Every captured call above returned
+`outcome: ok`, and cache hits, refusals, validation and DO calls are comfortably under
+10 ms - but uncached scans used **33–253 ms** (33 ms on the production SSRF redirect;
+41–111 ms on preview scans; the production W3C scan's CPU was not captured), 3–25x the
+documented Free limit. The project's account tolerated a 33 ms request and completed an
+uncached W3C scan, but consistent tolerance across many uncached scans on Workers Free is
+not yet proven. Uncached scans are rare (at most 3 per 10 minutes per visitor, with a
 global 20 s launch cooldown), so they may remain "infrequent" enough to be allowed. If a
 Free account does return 1102, the fix is to profile and reduce Worker CPU - the main
 suspects are the Puppeteer calls and sending the 638 KB axe-core source through
@@ -611,11 +654,11 @@ git push -u origin main
 `node_modules/`, `dist/`, `.wrangler/`, `.dev.vars` and the generated axe source are
 already ignored, so no local build output, Cloudflare state or secrets are committed.
 
-### 2. Create the Cloudflare account and deploy once
+### 2. Cloudflare account and first deploy
 
-The temporary preview deployment from this build expired unclaimed at
-`2026-12-18T10:53:52Z`, so there is no live URL right now. Create a free Cloudflare
-account (or log in to an existing one), then deploy once from this machine:
+The app is live on the project's own Cloudflare account (see "Deployment status"). To
+reproduce it in another account, create a free Cloudflare account (or log in to an existing
+one), then deploy once from this machine:
 
 ```sh
 node node_modules\wrangler\bin\wrangler.js login
@@ -655,15 +698,18 @@ keep that link. The live URL is:
 https://website-accessibility-checker.<your-subdomain>.workers.dev
 ```
 
-If you prefer the KV namespace id to be explicit in the repository, create it once before
-the first CI deploy:
+The repository's `wrangler.jsonc` now pins the production namespace id
+(`13f662931c1443c49adbc3c52f422ee8`, public and safe to commit), so every deploy targets
+the existing cache. For a fork in another Cloudflare account, either remove the `id` and
+let the first deploy provision a namespace automatically, or create one once and paste its
+id:
 
 ```sh
 node node_modules\wrangler\bin\wrangler.js kv namespace create SCAN_KV
 ```
 
-Then paste the returned `id` into the `kv_namespaces` entry in `wrangler.jsonc` and commit
-it. The id is public and safe to commit; the API token is not.
+The id from `kv namespace create` (or automatic provisioning) goes in the `kv_namespaces`
+entry in `wrangler.jsonc`; the API token is a secret and never goes in the repository.
 
 ### 5. What GitHub does and does not host
 
@@ -675,18 +721,36 @@ it. The id is public and safe to commit; the API token is not.
 
 ## Deployment status
 
-**GitHub:** source is at <https://github.com/omkumar3337/Web-Accessibility-Checker>
-(`main`, latest commit `e304adc`). GitHub Actions run `50289989613` passed checkout,
-`npm ci`, `npm run build` and the credentials check; **Deploy Worker** was skipped because
-the Cloudflare repository secrets are not set yet. The first push (`9671fc5`) built
-successfully and failed only at the deploy step for the same reason.
+**Live URL (own Cloudflare account):**
+<https://website-accessibility-checker.website-accessibility-checker.workers.dev>
 
-**Live URL: none right now.** The temporary preview deployment
-`website-accessibility-checker.carpal-goldenrod.workers.dev` expired unclaimed at
-`2026-12-18T10:53:52Z` and no longer resolves. Either add the two repository secrets and
-re-run the workflow, or deploy once from this machine with
-`node node_modules\wrangler\bin\wrangler.js login` then `npm run deploy` (see "Put the
-code on GitHub").
+Deployed on 2026-12-18 at 11:59:09 UTC with `npm run deploy` (version
+`7a383d39-8d00-433b-95fe-dbe2cb99ef88`) to the project's Cloudflare account. The first
+deploy provisioned the `SCAN_KV` namespace
+(`13f662931c1443c49adbc3c52f422ee8`, now pinned in `wrangler.jsonc`) and the `ScanState`
+Durable Object, and bound Browser Run and static assets. HTTP answered immediately; HTTPS
+began answering at ~12:03 UTC once the new `workers.dev` subdomain's certificate
+propagated.
+
+**GitHub:** source is at <https://github.com/omkumar3337/Web-Accessibility-Checker>
+(`main`). Workflow runs `50290175711` (head `22401e6`) and `50289989613` (head `e304adc`)
+passed checkout, `npm ci`, `npm run build` and the credentials check; **Deploy Worker** was
+skipped because the Cloudflare repository secrets are not set. The first run
+(`50289281203`, head `9671fc5`) built successfully and failed only at the deploy step for
+the same reason.
+
+**To enable auto-deploy from GitHub:** add two repository secrets under **Settings →
+Secrets and variables → Actions**:
+
+- `CLOUDFLARE_API_TOKEN` — create it in the Cloudflare dashboard from the **Edit
+  Cloudflare Workers** template (Workers Scripts + Workers KV Storage edit).
+- `CLOUDFLARE_ACCOUNT_ID` — from the Cloudflare dashboard (**Workers & Pages → Overview**).
+
+Then re-run the workflow from the Actions tab or push to `main`. Never commit the token.
+Without them the workflow stays green, builds the app, and prints a "Cloudflare deploy
+skipped" notice.
+
+### Historical: temporary preview accounts
 
 The first temporary preview account ("Mousy Piper", created at 08:52 UTC) was not claimed
 and expired at 09:51:54 UTC together with its URL
@@ -694,35 +758,28 @@ and expired at 09:51:54 UTC together with its URL
 `node node_modules\wrangler\bin\wrangler.js deploy --temporary` (Wrangler 4.175.0,
 non-interactive/CI), created a second temporary preview account ("Carpal Goldenrod", id
 `ac4caf92e12567694b23931d85240771`), provisioned a fresh `SCAN_KV` namespace and `ScanState`
-Durable Object, bound Browser Run and static assets, and deployed the final build (version
-`4647e732-9800-411e-9667-9aac43cde8a5`). The checks under "Final build live verification"
+Durable Object, bound Browser Run and static assets, and deployed version
+`4647e732-9800-411e-9667-9aac43cde8a5`. The checks under "Final build live verification"
 ran against that deployment and passed before it expired.
 
-- **Claim window expired.** The temporary account's claim link and API token expired at
-  `2026-12-18T10:53:52Z`. Wrangler stored them in
-  `%APPDATA%\xdg.config\.wrangler\wrangler-temporary-account.toml`; neither is copied into
-  this README. The temporary account and Worker are removed, so a new deploy is needed.
-- **Deploying permanently to your own account (Workers Free):**
-  1. `node node_modules\wrangler\bin\wrangler.js login` - interactive OAuth in the browser
-     (or set `CLOUDFLARE_API_TOKEN` to a token with Workers Scripts permission).
-  2. `npm run deploy` - builds the front end and runs `wrangler deploy` on
-     `website-accessibility-checker.<your-subdomain>.workers.dev`.
-  Without credentials, `npm run deploy` in this non-interactive shell fails with: "In a
-  non-interactive environment, it's necessary to set a CLOUDFLARE_API_TOKEN environment
-  variable for wrangler to work..." (Wrangler's local binary is used directly because `npx`
-  hangs with this machine's npm).
+- The second temporary account's claim window expired at `2026-12-18T10:53:52Z`; both
+  preview URLs are dead and their unclaimed temporary accounts/Workers were removed.
 - **Versions deployed during the build:** at 08:52 UTC (first),
   `d655c9c8-c4ab-4d4c-bce4-fb64dda55770` (DoH guard fix),
   `3d1369cc-df11-4d44-ae49-cde8ac15a5fe` at 09:05 UTC,
   `3429924d-bfca-4f13-a9ea-18080b9685f7` at 09:22 UTC (first build with the Results UI and
-  printable report), and `4647e732-9800-411e-9667-9aac43cde8a5` at 09:53:18 UTC on the new
-  preview account after the first one expired. Both temporary preview URLs are no longer
-  live; per Wrangler's notice an unclaimed temporary account and its Worker are removed.
+  printable report), and `4647e732-9800-411e-9667-9aac43cde8a5` at 09:53:18 UTC on the
+  second preview account. The live deployment is now version
+  `7a383d39-8d00-433b-95fe-dbe2cb99ef88` on the project's own account.
 - **Temporary-hostname quirk:** from this network, some Node `fetch` and Chrome requests to
   the unclaimed temporary `workers.dev` hostnames were answered by Cloudflare's edge before
   reaching the Worker: Node saw HTTP 403 HTML ("Just a moment…", from the SIN colo) and
   headless Chrome saw the interactive "Performing security verification / Verify you are
   human" page, while `curl.exe` usually reached the Worker directly (one `curl` call in the
-  final validation batch also got the 403 page and succeeded on retry). This comes from
+  final validation batch also got the 403 page and succeeded on retry). This came from
   Cloudflare in front of the Worker, not from the Worker code, and was only seen on the
-  unclaimed temporary hostnames; a person in a normal browser can complete the check.
+  unclaimed temporary hostnames. The production `workers.dev` URL did not show the
+  challenge: Chrome loaded it and ran a scan normally.
+- **Local Wrangler login:** `wrangler login --device` stored an OAuth credential under
+  `%APPDATA%\xdg.config\.wrangler\config\default.toml` on this machine. It is not in the
+  repository and is not needed by GitHub Actions (which uses the API token secret).
