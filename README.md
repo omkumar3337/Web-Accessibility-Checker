@@ -5,6 +5,8 @@ explanations, the failing elements, example fixes and a printable PDF report.
 
 Built for small web design agencies. Free to run on Cloudflare's Workers Free plan.
 
+[![Deploy to Cloudflare Workers](https://github.com/omkumar3337/Web-Accessibility-Checker/actions/workflows/deploy.yml/badge.svg)](https://github.com/omkumar3337/Web-Accessibility-Checker/actions/workflows/deploy.yml)
+
 > **Automated checks are a starting point, not a verdict.** This scan can only find some
 > accessibility problems. Passing it does not prove that a page is accessible or complies
 > with WCAG or the Equality Act.
@@ -27,7 +29,8 @@ Built for small web design agencies. Free to run on Cloudflare's Workers Free pl
 - [x] **Step 3 — Results UI.** Report view grouped Critical → Serious → Moderate → Minor, with severity counts, failing elements, plain-English what/who/fix, example code and rule links; zero-issue, cached and error states; keyboard and mobile tested.
 - [x] **Step 4 — Printable report.** "Save as PDF" calls the browser print dialog; a print stylesheet hides the page chrome and shows a clean report with the disclaimer and rule URLs.
 - [x] **Step 5 — Deploy + docs.** Verified locally and on a live (temporary preview) `workers.dev` deployment; see "Deployment status". That preview expired unclaimed at 10:53:52 UTC, so the app is not live at that URL now.
-- [ ] **GitHub + CI deploy.** Workflow added at `.github/workflows/deploy.yml` (build + deploy on push to `main` or manual run); the repository still needs to be created on GitHub and pushed. Steps are under "Put the code on GitHub".
+- [x] **GitHub hosting.** Source pushed to [omkumar3337/Web-Accessibility-Checker](https://github.com/omkumar3337/Web-Accessibility-Checker) (`main`); the GitHub Actions workflow installs, type-checks and builds successfully.
+- [ ] **Cloudflare deploy + CI secrets.** The app has no live URL yet. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` under repo **Settings → Secrets and variables → Actions**; until then the workflow skips the deploy with a notice. See "Deployment status".
 
 ## Run locally
 
@@ -586,7 +589,11 @@ Workers because GitHub Pages cannot run the Browser Run scan API, KV cache or Du
 Object. The workflow in `.github/workflows/deploy.yml` builds the app and deploys it to
 Cloudflare on every push to `main` (and on a manual run from the Actions tab).
 
-### 1. Create the repository and push
+The repository is live at
+<https://github.com/omkumar3337/Web-Accessibility-Checker> (branch `main`). The steps below
+document how it is set up and how to reproduce the setup in a new repository.
+
+### 1. Repository
 
 Create an **empty** repository on GitHub (no README, no `.gitignore`, no licence), then
 from this folder:
@@ -637,9 +644,12 @@ Do not put either value in a file, commit, issue or README.
 ### 4. Deploy
 
 Push to `main` (or run **Actions → Deploy to Cloudflare Workers → Run workflow**). The
-workflow installs dependencies, runs `npm run build` (type-check plus the Vite build) and
-runs `wrangler deploy`. The first deploy creates the `SCAN_KV` namespace automatically and
-links it to the Worker; later deploys keep that link. The live URL is:
+workflow installs dependencies and runs `npm run build` (type-check plus the Vite build).
+When both repository secrets exist it then runs `wrangler deploy`; when either is missing
+it finishes green with a **Cloudflare deploy skipped** notice instead. After adding the
+secrets, re-run the workflow from the Actions tab (or push to `main`). The first deploy
+creates the `SCAN_KV` namespace automatically and links it to the Worker; later deploys
+keep that link. The live URL is:
 
 ```text
 https://website-accessibility-checker.<your-subdomain>.workers.dev
