@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "website-accessibility-checker",
+  "main": "worker/index.ts",
+  // Set to the date the Worker was last reviewed against the runtime.
+  // With dates on/after 2026-08-04, nodejs_compat is enabled by default,
+  // which @cloudflare/puppeteer needs.
+  "compatibility_date": "2026-12-17",
+  "upload_source_maps": true,
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Only /api/* wakes the Worker script; every other request is served
+    // straight from static assets (free and unlimited on the Workers Free plan).
+    "run_worker_first": ["/api/*"]
+  },
+  "browser": {
+    "binding": "BROWSER"
+  },
+  // Limits live in a SQLite-backed Durable Object, which is available on the
+  // Workers Free plan (100k requests/day, 100k rows written/day). `exports` is
+  // the declarative way to create the class; it provisions the namespace on the
+  // first deploy. `wrangler dev` uses local storage under .wrangler/state.
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SCAN_STATE",
+        "class_name": "ScanState"
+      }
+    ]
+  },
+  "exports": {
+    "ScanState": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
+  // KV now holds only the 1-hour scan-result cache. No "id" on purpose:
+  // `wrangler dev` uses local storage, and `wrangler deploy` provisions the
+  // namespace automatically (Wrangler >= 4.45). If automatic provisioning is
+  // unavailable, run `npx wrangler kv namespace create SCAN_KV` and paste the
+  // returned id here.
+  "kv_namespaces": [
+    {
+      "binding": "SCAN_KV"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

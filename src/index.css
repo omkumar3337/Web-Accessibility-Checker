@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #faf9f6;
+  --color-ink: #12110f;
+  --color-muted: #4b4a45;
+  --color-line: #ddd9cf;
+  --color-accent: #1e3a8a;
+  --color-accent-strong: #172d6b;
+  --color-focus: #1d4ed8;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* One visible focus style everywhere. 3px #1d4ed8 on #faf9f6 is ~6.3:1. */
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background: #fde68a;
+    color: #12110f;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/*
+ * Printable report (Step 4). The report toolbar calls window.print(); the
+ * browser's own "Save as PDF" destination creates the file, so there is no PDF
+ * library. App chrome is hidden with Tailwind's print:hidden; these rules keep
+ * the report readable on paper and stop cards from splitting awkwardly.
+ */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 13mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-size: 10.5pt;
+  }
+
+  .report-shell,
+  .issue-card {
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+
+  .report-shell {
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  .report-shell .issue-card {
+    break-inside: auto;
+  }
+
+  .report-heading,
+  .report-shell .issue-head,
+  .report-shell .severity-section > div:first-child {
+    break-after: avoid-page;
+  }
+
+  .summary-tile,
+  .node-card,
+  .code-figure,
+  .report-shell aside {
+    break-inside: avoid;
+  }
+
+  .report-shell pre {
+    overflow: visible !important;
+    white-space: pre-wrap !important;
+  }
+}

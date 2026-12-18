@@ -1,0 +1,45 @@
+name: Deploy to Cloudflare Workers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The deploy needs a permanent Cloudflare account. Add these repository secrets
+# (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN  - API token with Workers Scripts + Workers KV Storage edit
+#   CLOUDFLARE_ACCOUNT_ID - your Cloudflare account id
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-workers
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # This runs typecheck (including embedding axe-core) and the Vite build.
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.175.0"
+          command: deploy
