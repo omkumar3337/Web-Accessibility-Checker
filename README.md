@@ -675,11 +675,18 @@ it. The id is public and safe to commit; the API token is not.
 
 ## Deployment status
 
+**GitHub:** source is at <https://github.com/omkumar3337/Web-Accessibility-Checker>
+(`main`, latest commit `e304adc`). GitHub Actions run `50289989613` passed checkout,
+`npm ci`, `npm run build` and the credentials check; **Deploy Worker** was skipped because
+the Cloudflare repository secrets are not set yet. The first push (`9671fc5`) built
+successfully and failed only at the deploy step for the same reason.
+
 **Live URL: none right now.** The temporary preview deployment
 `website-accessibility-checker.carpal-goldenrod.workers.dev` expired unclaimed at
-`2026-12-18T10:53:52Z` and no longer resolves. Deploy to your own Cloudflare account with
-`node node_modules\wrangler\bin\wrangler.js login` then `npm run deploy`, or push this
-repository to GitHub and let the workflow deploy it (see "Put the code on GitHub").
+`2026-12-18T10:53:52Z` and no longer resolves. Either add the two repository secrets and
+re-run the workflow, or deploy once from this machine with
+`node node_modules\wrangler\bin\wrangler.js login` then `npm run deploy` (see "Put the
+code on GitHub").
 
 The first temporary preview account ("Mousy Piper", created at 08:52 UTC) was not claimed
 and expired at 09:51:54 UTC together with its URL
